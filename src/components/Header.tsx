@@ -29,7 +29,7 @@ export function Header() {
     <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60">
       <div className="container flex h-16 items-center px-4 mx-auto max-w-7xl">
         <div className="mr-8 flex">
-          <Link className="flex items-center space-x-2" href="/">
+          <Link className="flex items-center space-x-2" href="/dashboard">
             <span className="font-extrabold text-xl tracking-tight bg-slate-900 text-white px-2 py-0.5 rounded">
               QMR
             </span>
@@ -38,7 +38,7 @@ export function Header() {
         <nav className="flex items-center space-x-6 text-sm font-medium flex-1">
           <Link
             className="transition-colors hover:text-slate-900 text-slate-600"
-            href="/"
+            href="/dashboard"
           >
             Beranda
           </Link>

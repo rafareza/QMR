@@ -45,12 +45,9 @@ export default function DashboardPage() {
       const data = await res.json();
       if (res.ok && data?.user) {
         setCurrentUser(data.user);
-      } else {
-        window.location.href = "/login";
       }
     } catch (err) {
       console.error("Gagal memuat profil pengguna:", err);
-      window.location.href = "/login";
     }
   };
 
@@ -112,27 +109,36 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex items-center space-x-4">
-            {currentUser && (
-              <div className="text-right hidden sm:block">
-                <span className="text-xs font-bold text-slate-900 block">
-                  {currentUser.nama}
-                </span>
-                <span className="text-[11px] text-slate-500 capitalize">
-                  {currentUser.peran.replace("_", " ")}
-                </span>
-              </div>
-            )}
+            {currentUser ? (
+              <>
+                <div className="text-right hidden sm:block">
+                  <span className="text-xs font-bold text-slate-900 block">
+                    {currentUser.nama}
+                  </span>
+                  <span className="text-[11px] text-slate-500 capitalize">
+                    {currentUser.peran.replace("_", " ")}
+                  </span>
+                </div>
 
-            {currentUser && (currentUser.peran === "super_admin" || currentUser.peran === "admin_divisi") && (
+                {(currentUser.peran === "super_admin" || currentUser.peran === "admin_divisi") && (
+                  <Link
+                    href="/admin"
+                    className="text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-md hover:bg-blue-100 transition-colors"
+                  >
+                    Portal Admin ↗
+                  </Link>
+                )}
+
+                <LogoutButton />
+              </>
+            ) : (
               <Link
-                href="/admin"
-                className="text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-md hover:bg-blue-100 transition-colors"
+                href="/login"
+                className="text-xs font-semibold bg-slate-900 text-white px-3.5 py-1.5 rounded-md hover:bg-slate-800 transition-colors"
               >
-                Portal Admin ↗
+                Masuk
               </Link>
             )}
-
-            <LogoutButton />
           </div>
         </div>
       </header>
