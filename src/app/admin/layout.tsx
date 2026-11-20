@@ -18,7 +18,7 @@ export default async function AdminLayout({
 
   // Hanya Super Admin & Admin Divisi yang dapat mengakses portal admin
   if (user.peran !== 'super_admin' && user.peran !== 'admin_divisi') {
-    redirect('/');
+    redirect('/dashboard');
   }
 
   return (

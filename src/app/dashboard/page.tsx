@@ -45,9 +45,12 @@ export default function DashboardPage() {
       const data = await res.json();
       if (res.ok && data?.user) {
         setCurrentUser(data.user);
+      } else {
+        window.location.href = "/login";
       }
     } catch (err) {
       console.error("Gagal memuat profil pengguna:", err);
+      window.location.href = "/login";
     }
   };
 

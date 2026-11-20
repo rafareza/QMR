@@ -19,8 +19,8 @@ export function LogoutButton({ className }: LogoutButtonProps) {
     } catch (err) {
       console.error("Gagal logout:", err);
     } finally {
-      // Kembali ke halaman home (tampilan awal) dan refresh seluruh sesi
-      window.location.href = "/";
+      // Kembali ke halaman login dan refresh seluruh sesi
+      window.location.href = "/login";
     }
   };
 
