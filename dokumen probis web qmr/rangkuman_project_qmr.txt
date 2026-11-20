@@ -1,0 +1,425 @@
+================================================================================
+                    RANGKUMAN PROYEK QMR - PORTAL SOP
+              Sistem Pengendalian Dokumen Standar Operasional
+================================================================================
+
+DISUSUN UNTUK: Presentasi Project QMR
+TANGGAL: 2 November 2026
+STATUS: Development Phase - MVP (Minimum Viable Product)
+
+================================================================================
+1. PENGANTAR
+================================================================================
+
+1.1 Apa Itu QMR?
+---------------
+QMR (Quality Management Review) adalah sebuah sistem portal web untuk 
+pengelolaan dokumen Standard Operating Procedure (SOP) yang digunakan oleh 
+organisasi. Sistem ini menggantikan penyimpanan terpisah-pisah (folder bersama, 
+email, grup percakapan) dengan satu tempat resmi terpusat.
+
+1.2 Tujuan Utama
+----------------
+- Memusatkan seluruh dokumen SOP di satu portal terakses kapan saja
+- Membuat SOP mudah dipahami dan ditemukan (pencarian, kategori, filter)
+- Mengontrol akses berbasis peran (User, Admin Divisi, Super Admin)
+- Menyediakan API untuk integrasi dengan aplikasi lain
+- Menjaga keterlacakan semua aktivitas (audit trail)
+
+================================================================================
+2. TEKNOLOGI YANG DIGUNAKAN
+================================================================================
+
+2.1 Framework Frontend
+----------------------
+- Next.js 16.4.3 (App Router)
+- React 19.3.0
+- TypeScript
+- Tailwind CSS v4 (Utility-first CSS)
+- Google Fonts (Inter)
+
+2.2 Backend & Database
+----------------------
+- PostgreSQL (qmr_db)
+- Prisma ORM (sudah terinstall, konfigurasi tersedia)
+
+2.3 Hosting & Deployment
+------------------------
+- Vercel (untuk Next.js)
+- Supabase (opsional - untuk auth & storage)
+- Atau hosting sendiri (server Node.js/PostgreSQL)
+
+================================================================================
+3. STRUKTUR DATABASE (qmr_db)
+================================================================================
+
+Tabel-tabel utama:
+------------------
+1. divisi
+   - id, kode, nama, deskripsi, created_at, updated_at
+
+2. pengguna
+   - id, username, password_hash, nama_lengkap, email
+   - role (user, admin_divisi, super_admin)
+   - divisi_id, is_active, is_password_temporary
+   - failed_login_attempts, locked_until
+
+3. sop
+   - id, kode, judul, divisi_id, deskripsi
+   - tahun_terbit, versi, status (aktif/revisi/arsip)
+   - file_path, ukuran_file, checksum_sha256
+   - penanggung_jawab, tanggal_terbit, tanggal_efektif
+
+4. log_aktivitas
+   - id, pengguna_id, aplikasi_id, aksi, target_tipe, target_id
+   - detail (JSONB), ip_address, created_at
+
+5. aplikasi_klien
+   - id, nama, kontak, is_active
+
+6. api_key
+   - id, aplikasi_id, hash_key, mask_key
+   - izin_baca, izin_tulis, izin_hapus
+   - divisi_id, max_requests_per_day, expired_at
+
+7. log_akses_api
+   - id, api_key_id, method, endpoint, query_params
+   - status_code, ip_address, user_agent, created_at
+
+================================================================================
+4. SISTEM PERAN (ROLE-BASED ACCESS CONTROL)
+================================================================================
+
+4.1 User (Pegawai)
+------------------
+- Hanya bisa melihat dan mengunduh SOP
+- Dapat mengakses SOP dari semua divisi
+- Tidak bisa menambah/mengubah/menghapus SOP
+- Tidak bisa mengelola pengguna
+
+4.2 Admin Divisi
+----------------
+- Mengelola SOP di divisi mereka (tambah, ubah, hapus)
+- Membuat akun User untuk divisinya
+- Mereset kata sandi User divisinya
+- Tidak bisa mengakses SOP divisi lain
+- Tidak bisa mengelola divisi
+- Tidak bisa mengelola pengguna (hanya User divisinya)
+
+4.3 Super Admin
+---------------
+- Mengelola SEMUA SOP, divisi, dan akun
+- Membuat akun Admin Divisi dan Super Admin
+- Mendaftarkan aplikasi klien & menerbitkan API key
+- Mencabut API key
+- Melihat SELURUH log aktivitas & log akses API
+- Memulihkan SOP yang terhapus (soft delete)
+- Tidak ada pembatasan wewenang
+
+================================================================================
+5. ENDPOINT & ROUTING
+================================================================================
+
+Public Routes (tanpa login):
+----------------------------
+GET /login         - Halaman login
+
+Protected Routes (require login):
+----------------------------------
+GET /dashboard     - Katalog SOP untuk semua role
+GET /sop/[id]      - Detail SOP dengan preview & download
+GET /api/sop       - API endpoint untuk daftar SOP
+GET /api/sop/[id]/download - API endpoint untuk download SOP
+
+Admin Routes (Role Admin Divisi & Super Admin):
+------------------------------------------------
+GET /admin         - Dashboard admin
+GET /admin/sop     - Kelola SOP (CRUD)
+GET /admin/divisi  - Kelola divisi (Super Admin only)
+GET /admin/pengguna - Kelola pengguna (Super Admin only)
+
+================================================================================
+6. FITUR UTAMA
+================================================================================
+
+6.1 Login System
+----------------
+- Authentication berbasis session
+- Password hashing (bcrypt/argon2)
+- Temporary password requirement (harus diganti di login pertama)
+- Account lockout setelah beberapa gagal login
+- Auto logout setelah idle
+- No self-registration (hanya admin yang bisa create akun)
+
+6.2 SOP Management
+------------------
+- Upload PDF dengan validasi (max 25MB)
+- Metadata: kode, judul, divisi, tahun, versi, status
+- Preview PDF dalam browser
+- Download SOP asli
+- Soft delete (bisa dipulihkan Super Admin)
+- Track perubahan (who, when, what)
+- Search berdasarkan kode, judul, deskripsi
+
+6.3 API Integration
+-------------------
+- API key berbasis authentication
+- Rate limiting per API key
+- Izin per aplikasi (read/write/delete)
+- Filter SOP berdasarkan divisi & izin
+- Idempotency support (POST, PUT, PATCH)
+- Version control dengan If-Match header
+- SHA-256 checksum untuk verifikasi integritas file
+
+6.4 Audit Trail
+---------------
+- Log semua aktivitas (create, update, delete)
+- Log akses API
+- Information yang dicatat:
+  * Siapa (user/app)
+  * Apa yang dilakukan
+  * Kapan (timestamp)
+  * Dari IP mana
+  * Detail tambahan (JSON)
+
+================================================================================
+7. CARA MENGGUNAKAN SISTEM
+================================================================================
+
+7.1 Setup Database
+------------------
+1. Install PostgreSQL
+2. Buat database: qmr_db
+3. Jalankan script: database/schema.sql
+4. Set environment variable:
+   DATABASE_URL=postgresql://user:password@localhost:5432/qmr_db
+
+7.2 Install Dependencies
+------------------------
+npm install
+npm install prisma @prisma/client
+
+7.3 Jalankan Development Server
+-------------------------------
+npm run dev
+
+Akses di: http://localhost:3000
+
+================================================================================
+8. PENJELASAN TEKNIS PENTING
+================================================================================
+
+8.1 Auth Flow
+-------------
+1. User akses halaman → redirect ke /login
+2. Input username & password → POST /api/auth/login
+3. Server validasi → set session cookie
+4. User akses halaman lain → validasi session
+5. Session expired atau logout → redirect ke /login
+
+8.2 Role Validation
+-------------------
+- Server-side validation untuk semua endpoint admin
+- Check user.peran di getCurrentUser()
+- Redirect jika role tidak sesuai
+- Admin Divisi: hanya bisa akses divisi mereka
+- Super Admin: akses penuh
+
+8.3 File Upload & Storage
+-------------------------
+- File PDF disimpan di server (public/sop/ atau cloud storage)
+- Path disimpan di database (field: file_path)
+- File access melalui endpoint /api/sop/[id]/download
+- Validasi: hanya PDF, max 25MB
+- Checksum SHA-256 untuk verifikasi
+
+8.4 API Design
+--------------
+RESTful API dengan:
+- GET: list, detail
+- POST: create
+- PUT/PATCH: update
+- DELETE: soft delete
+- Headers: Authorization (API key)
+- Response: JSON
+- Status codes: 200, 400, 401, 403, 404, 429
+
+================================================================================
+9. YANG SUDAH DIIMPLEMENTASIKAN (MVP Phase)
+================================================================================
+
+9.1 Backend
+-----------
+✓ Database schema (schema.sql)
+✓ API route untuk SOP list (/api/sop)
+✓ Authentication system (login page)
+✓ Session management
+✓ Role-based access control
+
+9.2 Frontend
+------------
+✓ Halaman login
+✓ Dashboard page (katalog SOP)
+✓ SOP detail page dengan preview
+✓ Admin dashboard page
+✓ Navigation untuk role-user (dashboard, logout)
+✓ Navigation untuk admin (admin portal link)
+✓ Search & filter SOP di dashboard
+✓ Button unduh & preview SOP
+
+9.3 Admin Portal
+----------------
+✓ Dashboard admin (overview metrik)
+✓ Kelola SOP (list, tambah, ubah, hapus)
+✓ Kelola divisi (Super Admin only)
+✓ Removed: Kelola pengguna (Super Admin only)
+✓ Audit log table
+
+================================================================================
+10. YANG BELUM DIIMPLEMENTASIKAN (Future Phases)
+================================================================================
+
+10.1 Backend
+------------
+- Full CRUD API untuk SOP (POST, PUT, PATCH, DELETE)
+- API endpoint untuk download file
+- API management (register app, issue key)
+- Logging API access
+- Email notification (optional)
+- Two-factor authentication (optional)
+
+10.2 Frontend
+-------------
+- Form upload SOP lengkap (dengan metadata)
+- PDF viewer untuk preview (bukan download)
+- Filter & search di SOP list admin
+- Form tambah/ubah SOP admin
+- API key management page
+- User management page
+- Dashboard untuk role Admin Divisi & User
+- Mobile responsive optimization
+- Accessibility improvements
+
+10.3 DevOps
+-----------
+- Production deployment
+- Environment variables setup (.env.local)
+- Database backup automation
+- CI/CD pipeline
+- Monitoring & logging
+- Error tracking
+
+================================================================================
+11. KEAMANAN
+================================================================================
+
+11.1 Yang Sudah Diimplementasikan
+---------------------------------
+✓ HTTPS di development (SSL self-signed)
+✓ Password hashing (bcrypt/argon2)
+✓ Session-based authentication
+✓ Role validation di server-side
+✓ File upload validation
+✓ Soft delete untuk SOP
+✓ Input validation & sanitization
+
+11.2 Rekomendasi untuk Production
+---------------------------------
+- Gunakan environment variables untuk semua secret
+- Implement rate limiting
+- Setup HTTPS dengan SSL certificate resmi
+- Enable CORS yang ketat
+- Implement CSFR protection
+- Regular database backup
+- Monitoring dan alerting
+- Security audit & penetration testing
+
+================================================================================
+12. TESTING & DEBUGGING
+================================================================================
+
+12.1 Test Flow
+--------------
+1. Login dengan akun Super Admin
+2. Akses /admin untuk melihat dashboard
+3. Cek API response di /api/sop
+4. Test download SOP
+5. Verifikasi role-based access
+
+12.2 Common Issues
+------------------
+- "Unexpected token '<'" - API mengembalikan HTML bukan JSON
+  Solusi: Pastikan API route di /src/app/api/ dan return JSON
+  
+- "useState tidak available" - Server Component menggunakan useState
+  Solusi: Tambahkan "use client" di top component
+  
+- Login lama - No session cookie
+  Solusi: Check API /api/auth/login response & cookie setting
+
+================================================================================
+13. KONTAK & DOKUMENTASI
+================================================================================
+
+13.1 Dokumen Terkait
+--------------------
+- PRD.md - Product Requirements Document (lengkap)
+- database/schema.sql - Database schema PostgreSQL
+- design web.txt - Wireframe design (HTML)
+- AGENTS.md - AI agent configuration
+
+13.2 Endpoint Penting
+---------------------
+- Login: http://localhost:3000/login
+- Dashboard User: http://localhost:3000/dashboard
+- Admin Portal: http://localhost:3000/admin
+- API SOP List: http://localhost:3000/api/sop
+
+================================================================================
+14. CATATAN PENTING UNTUK PRESENTASI
+================================================================================
+
+14.1 Pesan Utama
+----------------
+- QMR adalah sistem SENTRALISASI SOP yang mengatasi masalah distribusi dokumen
+- Sistem ini menggunakan PRINCIPLE OF LEAST PRIVILEGE (setiap role punya batas)
+- Data SOP aman karena menggunakan ENCRYPTION (password hash, checksum)
+- Aplikasi lain bisa terintegrasi lewat API yang AMAN dan TERKONTROL
+- Sistem ini DIRANCANG untuk scalability (API-first, modular architecture)
+
+14.2 Demo Flow yang Disarankan
+------------------------------
+1. Buka http://localhost:3000/login
+2. Login sebagai Super Admin (akun yang sudah dibuat)
+3. Tunjukkan /admin dashboard - metrik ringkasan
+4. Tunjukkan /dashboard - katalog SOP
+5. Show API response di /api/sop (buka dev tools network tab)
+6. Demonstrasikan fitur download SOP
+
+14.3 Q&A Preparation
+--------------------
+Pertanyaan yang mungkin muncul:
+
+Q: Kenapa menggunakan Next.js?
+A: Next.js menyediakan SSR/SSG, API routes dalam 1 framework, dan SEO friendly.
+
+Q: Bagaimana keamanan API key?
+A: API key di-hash sebelum disimpan, memiliki masa berlaku, rate limiting, dan IP whitelist.
+
+Q: Bagaimana jika file SOP besar?
+A: Max 25MB per file. Untuk file lebih besar, bisa gunakan cloud storage (Supabase/Cloudinary).
+
+Q: Kenapa tidak pakai database yang lebih cepat?
+A: PostgreSQL cukup untuk scale saat ini (20 divisi, 500 SOP, 200 users). Bisa upgrade ke Redis cache nanti.
+
+Q: Bagaimana backup data?
+A: Setup cron job untuk dump database PostgreSQL secara berkala.
+
+================================================================================
+SELESAI
+================================================================================
+
+Dokumen ini dibuat untuk keperluan presentasi project QMR.
+Untuk detail teknis lebih lanjut, silakan lihat PRD.md dan codebase.
+
+Terima kasih atas perhatiannya!
