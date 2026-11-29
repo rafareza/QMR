@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useToast } from "@/components/Toast";
 
 interface UserItem {
   id: number;
@@ -22,6 +23,7 @@ interface DivisionItem {
 }
 
 export default function KelolaPenggunaPage() {
+  const { toast } = useToast();
   const [users, setUsers] = useState<UserItem[]>([]);
   const [divisions, setDivisions] = useState<DivisionItem[]>([]);
   const [roleFilter, setRoleFilter] = useState<string>("semua");
@@ -39,6 +41,12 @@ export default function KelolaPenggunaPage() {
     id_divisi: "",
   });
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Confirm Modal State
+  const [confirmDialog, setConfirmDialog] = useState<{
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   // Reset Password State
   const [resetModalUser, setResetModalUser] = useState<UserItem | null>(null);
@@ -99,12 +107,12 @@ export default function KelolaPenggunaPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || "Gagal membuat pengguna");
+        toast.error(data.error || "Gagal membuat pengguna");
         setIsSubmitting(false);
         return;
       }
 
-      alert("Pengguna baru berhasil dibuat!");
+      toast.success("Pengguna baru berhasil dibuat!");
       setShowAddModal(false);
       setFormData({
         nama: "",
@@ -116,7 +124,7 @@ export default function KelolaPenggunaPage() {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert("Terjadi kesalahan sistem");
+      toast.error("Terjadi kesalahan sistem");
     } finally {
       setIsSubmitting(false);
     }
@@ -125,26 +133,31 @@ export default function KelolaPenggunaPage() {
   const handleToggleStatus = async (user: UserItem) => {
     const newStatus = user.status === "aktif" ? "nonaktif" : "aktif";
     const confirmMsg = `Ubah status ${user.username} menjadi ${newStatus}?`;
-    if (!confirm(confirmMsg)) return;
+    setConfirmDialog({
+      message: confirmMsg,
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        try {
+          const res = await fetch(`/api/admin/users/${user.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "toggle_status", status: newStatus }),
+          });
 
-    try {
-      const res = await fetch(`/api/admin/users/${user.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggle_status", status: newStatus }),
-      });
+          if (!res.ok) {
+            const data = await res.json();
+            toast.error(data.error || "Gagal mengubah status");
+            return;
+          }
 
-      if (!res.ok) {
-        const data = await res.json();
-        alert(data.error || "Gagal mengubah status");
-        return;
-      }
-
-      fetchData();
-    } catch (err) {
-      console.error(err);
-      alert("Terjadi kesalahan sistem");
-    }
+          toast.success(`Status ${user.username} berhasil diubah menjadi ${newStatus}`);
+          fetchData();
+        } catch (err) {
+          console.error(err);
+          toast.error("Terjadi kesalahan sistem");
+        }
+      },
+    });
   };
 
   const handleResetPassword = async (e: React.FormEvent) => {
@@ -163,7 +176,7 @@ export default function KelolaPenggunaPage() {
 
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || "Gagal mereset kata sandi");
+        toast.error(data.error || "Gagal mereset kata sandi");
         return;
       }
 
@@ -175,7 +188,7 @@ export default function KelolaPenggunaPage() {
       }, 1500);
     } catch (err) {
       console.error(err);
-      alert("Gagal mereset kata sandi");
+      toast.error("Gagal mereset kata sandi");
     }
   };
 
@@ -522,6 +535,39 @@ export default function KelolaPenggunaPage() {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Dialog */}
+      {confirmDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-lg font-bold">
+                !
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900">Konfirmasi</h3>
+                <p className="text-sm text-slate-700">{confirmDialog.message}</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmDialog.onConfirm}
+                className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Ya, Lanjutkan
+              </button>
+            </div>
           </div>
         </div>
       )}

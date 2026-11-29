@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useToast } from "@/components/Toast";
 
 interface DivisionItem {
   id: number;
@@ -12,10 +13,18 @@ interface DivisionItem {
 }
 
 export default function KelolaDivisiPage() {
+  const { toast } = useToast();
   const [divisions, setDivisions] = useState<DivisionItem[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  // Confirm Dialog
+  const [confirmDialog, setConfirmDialog] = useState<{
+    message: string;
+    description?: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   // Modal Tambah
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
@@ -70,6 +79,7 @@ export default function KelolaDivisiPage() {
       }
 
       setFeedback({ type: "success", message: `Divisi "${data.division.nama_divisi}" berhasil ditambahkan!` });
+      toast.success(`Divisi "${data.division.nama_divisi}" berhasil ditambahkan!`);
       setShowAddModal(false);
       setNamaDivisi("");
       setKeterangan("");
@@ -103,6 +113,7 @@ export default function KelolaDivisiPage() {
       }
 
       setFeedback({ type: "success", message: `Divisi "${data.division.nama_divisi}" berhasil diperbarui!` });
+      toast.success(`Divisi "${data.division.nama_divisi}" berhasil diperbarui!`);
       setEditDivision(null);
       fetchDivisions();
     } catch (err) {
@@ -116,35 +127,41 @@ export default function KelolaDivisiPage() {
   const handleDeleteDivision = async (div: DivisionItem) => {
     const totalSop = parseInt(String(div.jumlah_sop || 0), 10);
     if (totalSop > 0) {
-      alert(
-        `PERINGATAN ATURAN BISNIS (FR-21):\n\nDivisi "${div.nama_divisi}" tidak dapat dihapus karena masih menampung ${totalSop} dokumen SOP aktif.\n\nPindahkan atau hapus SOP divisi ini terlebih dahulu!`
+      toast.warning(
+        `Divisi "${div.nama_divisi}" tidak dapat dihapus karena masih menampung ${totalSop} dokumen SOP aktif. Pindahkan atau hapus SOP divisi ini terlebih dahulu!`,
+        6000
       );
       return;
     }
 
-    const confirmDelete = confirm(
-      `Apakah Anda yakin ingin menghapus divisi "${div.nama_divisi}"?\n\nTindakan ini tidak dapat dibatalkan.`
-    );
-    if (!confirmDelete) return;
+    setConfirmDialog({
+      message: `Apakah Anda yakin ingin menghapus divisi "${div.nama_divisi}"?`,
+      description: "Tindakan ini tidak dapat dibatalkan.",
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        setFeedback(null);
+        try {
+          const res = await fetch(`/api/admin/divisions/${div.id}`, {
+            method: "DELETE",
+          });
 
-    setFeedback(null);
-    try {
-      const res = await fetch(`/api/admin/divisions/${div.id}`, {
-        method: "DELETE",
-      });
+          const data = await res.json();
+          if (!res.ok) {
+            setFeedback({ type: "error", message: data.error || "Gagal menghapus divisi" });
+            toast.error(data.error || "Gagal menghapus divisi");
+            return;
+          }
 
-      const data = await res.json();
-      if (!res.ok) {
-        setFeedback({ type: "error", message: data.error || "Gagal menghapus divisi" });
-        return;
-      }
-
-      setFeedback({ type: "success", message: data.message || `Divisi "${div.nama_divisi}" berhasil dihapus.` });
-      fetchDivisions();
-    } catch (err) {
-      console.error(err);
-      setFeedback({ type: "error", message: "Terjadi kesalahan sistem saat menghapus divisi" });
-    }
+          setFeedback({ type: "success", message: data.message || `Divisi "${div.nama_divisi}" berhasil dihapus.` });
+          toast.success(data.message || `Divisi "${div.nama_divisi}" berhasil dihapus.`);
+          fetchDivisions();
+        } catch (err) {
+          console.error(err);
+          setFeedback({ type: "error", message: "Terjadi kesalahan sistem saat menghapus divisi" });
+          toast.error("Terjadi kesalahan sistem saat menghapus divisi");
+        }
+      },
+    });
   };
 
   const filteredDivisions = divisions.filter((d) =>
@@ -434,6 +451,42 @@ export default function KelolaDivisiPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Dialog */}
+      {confirmDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 text-lg font-bold">
+                !
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900">Konfirmasi</h3>
+                <p className="text-sm text-slate-700">{confirmDialog.message}</p>
+                {confirmDialog.description && (
+                  <p className="text-xs text-slate-500">{confirmDialog.description}</p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmDialog.onConfirm}
+                className="rounded-md bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+              >
+                Ya, Hapus
+              </button>
+            </div>
           </div>
         </div>
       )}

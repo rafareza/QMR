@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useToast } from "@/components/Toast";
 
 interface LogoutButtonProps {
   className?: string;
 }
 
 export function LogoutButton({ className }: LogoutButtonProps) {
+  const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleLogout = async () => {
@@ -16,11 +18,15 @@ export function LogoutButton({ className }: LogoutButtonProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });
+      toast.info("Berhasil keluar dari sistem");
     } catch (err) {
       console.error("Gagal logout:", err);
+      toast.error("Gagal keluar dari sistem");
     } finally {
       // Kembali ke halaman login dan refresh seluruh sesi
-      window.location.href = "/login";
+      setTimeout(() => {
+        window.location.href = "/login";
+      }, 800);
     }
   };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { useToast } from "@/components/Toast";
 
 interface CurrentUser {
   id: number;
@@ -10,6 +11,7 @@ interface CurrentUser {
 }
 
 export default function LoginPage() {
+  const { toast } = useToast();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -42,6 +44,7 @@ export default function LoginPage() {
       const result = await response.json();
 
       if (response.ok) {
+        toast.success('Login berhasil! Mengalihkan...');
         if (result.user?.peran === 'super_admin' || result.user?.peran === 'admin_divisi') {
           window.location.href = '/admin';
         } else {
@@ -49,9 +52,11 @@ export default function LoginPage() {
         }
       } else {
         setErrorMessage(result.error || 'Kata sandi atau username salah');
+        toast.error(result.error || 'Kata sandi atau username salah');
       }
     } catch {
       setErrorMessage('Terjadi kesalahan jaringan saat mencoba login');
+      toast.error('Terjadi kesalahan jaringan');
     } finally {
       setIsLoading(false);
     }

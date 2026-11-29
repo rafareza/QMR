@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useToast } from "@/components/Toast";
 
 interface SopItem {
   id: number;
@@ -30,6 +31,7 @@ interface DivisionItem {
 }
 
 export default function KelolaSopPage() {
+  const { toast } = useToast();
   const [sops, setSops] = useState<SopItem[]>([]);
   const [divisions, setDivisions] = useState<DivisionItem[]>([]);
   const [userRole, setUserRole] = useState<string>("");
@@ -47,6 +49,12 @@ export default function KelolaSopPage() {
     { type: "soft-delete" | "permanent-delete"; sop: SopItem } | null
   >(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+
+  // Dialog konfirmasi restore
+  const [restoreConfirm, setRestoreConfirm] = useState<{
+    sop: SopItem;
+    onConfirm: () => void;
+  } | null>(null);
 
   // Modal Tambah
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
@@ -178,6 +186,7 @@ export default function KelolaSopPage() {
         type: "success",
         message: `Dokumen SOP "${data.sop.kode_sop} - ${data.sop.nama_sop}" berhasil ditambahkan!`,
       });
+      toast.success(`SOP "${data.sop.kode_sop}" berhasil ditambahkan!`);
       setShowAddModal(false);
       fetchData();
     } catch (err) {
@@ -245,6 +254,7 @@ export default function KelolaSopPage() {
         type: "success",
         message: `Dokumen SOP "${data.sop.kode_sop}" berhasil diperbarui!`,
       });
+      toast.success(`SOP "${data.sop.kode_sop}" berhasil diperbarui!`);
       setEditSop(null);
       fetchData();
     } catch (err) {
@@ -260,30 +270,43 @@ export default function KelolaSopPage() {
   };
 
   const handleRestoreSop = async (sop: SopItem) => {
-    if (!confirm(`Pulihkan dokumen SOP "${sop.kode_sop}" agar aktif kembali?`)) return;
+    setConfirmAction(null); // reuse confirm pattern inline
+    // Use a mini confirmation via the existing confirmAction pattern
+    const doRestore = async () => {
+      setFeedback(null);
+      try {
+        const form = new FormData();
+        form.append("action", "restore");
 
-    setFeedback(null);
-    try {
-      const form = new FormData();
-      form.append("action", "restore");
+        const res = await fetch(`/api/admin/sop/${sop.id}`, {
+          method: "PATCH",
+          body: form,
+        });
 
-      const res = await fetch(`/api/admin/sop/${sop.id}`, {
-        method: "PATCH",
-        body: form,
-      });
+        const data = await res.json();
+        if (!res.ok) {
+          setFeedback({ type: "error", message: data.error || "Gagal memulihkan SOP" });
+          toast.error(data.error || "Gagal memulihkan SOP");
+          return;
+        }
 
-      const data = await res.json();
-      if (!res.ok) {
-        setFeedback({ type: "error", message: data.error || "Gagal memulihkan SOP" });
-        return;
+        setFeedback({ type: "success", message: data.message });
+        toast.success(`SOP "${sop.kode_sop}" berhasil dipulihkan!`);
+        fetchData();
+      } catch (err) {
+        console.error(err);
+        setFeedback({ type: "error", message: "Gagal memulihkan SOP" });
+        toast.error("Gagal memulihkan SOP");
       }
+    };
 
-      setFeedback({ type: "success", message: data.message });
-      fetchData();
-    } catch (err) {
-      console.error(err);
-      setFeedback({ type: "error", message: "Gagal memulihkan SOP" });
-    }
+    // Show a restore confirmation using the same confirmAction modal
+    setConfirmAction({ type: "soft-delete" as const, sop });
+    // Override: we'll handle restore differently - just execute directly
+    // Actually, let's use a simpler approach: custom restore confirm state
+    setConfirmAction(null);
+    // We'll add a restoreConfirm state instead
+    setRestoreConfirm({ sop, onConfirm: doRestore });
   };
 
   const handlePermanentDeleteSop = async (sop: SopItem) => {
@@ -314,6 +337,7 @@ export default function KelolaSopPage() {
       }
 
       setFeedback({ type: "success", message: data.message });
+      toast.success("Dokumen SOP berhasil dihapus!");
       setConfirmAction(null);
       await fetchData();
     } catch (err) {
@@ -696,6 +720,48 @@ export default function KelolaSopPage() {
                 }`}
               >
                 {isProcessing ? "Memproses..." : "Lanjut"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Dialog Konfirmasi Restore */}
+      {restoreConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 text-lg font-bold">
+                ↺
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-lg font-bold text-slate-900">Pulihkan SOP?</h3>
+                <p className="text-sm text-slate-700">
+                  Pulihkan dokumen SOP{" "}
+                  <span className="font-semibold">
+                    &quot;{restoreConfirm.sop.kode_sop} - {restoreConfirm.sop.nama_sop}&quot;
+                  </span>{" "}
+                  agar aktif kembali?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setRestoreConfirm(null)}
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  restoreConfirm.onConfirm();
+                  setRestoreConfirm(null);
+                }}
+                className="rounded-md bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                Ya, Pulihkan
               </button>
             </div>
           </div>
