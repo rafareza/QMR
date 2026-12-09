@@ -44,6 +44,15 @@ export default function KelolaSopPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
+  // Pagination & filter server-side (FR-15)
+  const [page, setPage] = useState<number>(1);
+  const [limit, setLimit] = useState<number>(10);
+  const [total, setTotal] = useState<number>(0);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
+  const [reloadKey, setReloadKey] = useState<number>(0);
+  const [nowMs] = useState<number>(() => Date.now());
+
   // Dialog konfirmasi hapus
   const [confirmAction, setConfirmAction] = useState<
     { type: "soft-delete" | "permanent-delete"; sop: SopItem } | null
@@ -87,48 +96,89 @@ export default function KelolaSopPage() {
   });
   const [editFile, setEditFile] = useState<File | null>(null);
 
-  const fetchData = async () => {
-    setIsLoading(true);
-    try {
-      const [sopRes, divRes] = await Promise.all([
-        fetch("/api/admin/sop?include_deleted=true"),
-        fetch("/api/admin/divisions"),
-      ]);
-
-      const sopData = await sopRes.json();
-      const divData = await divRes.json();
-
-      if (sopRes.ok && sopData.sop) {
-        setSops(sopData.sop);
-        setUserRole(sopData.userRole || "");
-        setUserDivisiId(sopData.userDivisiId || null);
-        setUserDivisiName(sopData.userDivisiName || null);
-
-        // Jika Admin Divisi, set id_divisi default pada form tambah
-        if (sopData.userRole === "admin_divisi" && sopData.userDivisiId) {
-          setAddFormData((prev) => ({
-            ...prev,
-            id_divisi: String(sopData.userDivisiId),
-          }));
-        }
-      } else {
-        setFeedback({ type: "error", message: sopData.error || "Gagal memuat SOP" });
-      }
-
-      if (divRes.ok && divData.divisions) {
-        setDivisions(divData.divisions);
-      }
-    } catch (err) {
-      console.error(err);
-      setFeedback({ type: "error", message: "Terjadi kesalahan saat memuat data" });
-    } finally {
-      setIsLoading(false);
-    }
+  // Dipanggil setelah tambah/ubah/hapus/pulihkan: kembali ke halaman 1 dan muat ulang.
+  const reload = () => {
+    setPage(1);
+    setReloadKey((key) => key + 1);
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    const timer = window.setTimeout(
+      () => setDebouncedSearch(searchQuery.trim()),
+      250
+    );
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        setIsLoading(true);
+
+        const params = new URLSearchParams({
+          include_deleted: "true",
+          page: String(page),
+          limit: String(limit),
+        });
+        if (selectedDivisionFilter !== "semua") {
+          params.set("id_divisi", selectedDivisionFilter);
+        }
+        if (statusFilter !== "semua") {
+          params.set("status", statusFilter);
+        }
+        if (debouncedSearch) {
+          params.set("q", debouncedSearch);
+        }
+
+        const [sopRes, divRes] = await Promise.all([
+          fetch(`/api/admin/sop?${params.toString()}`),
+          fetch("/api/admin/divisions"),
+        ]);
+
+        const sopData = await sopRes.json();
+        const divData = await divRes.json();
+
+        if (cancelled) return;
+
+        if (sopRes.ok && Array.isArray(sopData.sop)) {
+          setSops(sopData.sop);
+          setTotal(sopData.total ?? sopData.sop.length);
+          setTotalPages(sopData.totalPages ?? 1);
+          setPage(sopData.page ?? page);
+          setUserRole(sopData.userRole || "");
+          setUserDivisiId(sopData.userDivisiId || null);
+          setUserDivisiName(sopData.userDivisiName || null);
+
+          // Jika Admin Divisi, set id_divisi default pada form tambah
+          if (sopData.userRole === "admin_divisi" && sopData.userDivisiId) {
+            setAddFormData((prev) => ({
+              ...prev,
+              id_divisi: String(sopData.userDivisiId),
+            }));
+          }
+        } else {
+          setFeedback({ type: "error", message: sopData.error || "Gagal memuat SOP" });
+        }
+
+        if (divRes.ok && divData.divisions) {
+          setDivisions(divData.divisions);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+          setFeedback({ type: "error", message: "Terjadi kesalahan saat memuat data" });
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [page, limit, selectedDivisionFilter, statusFilter, debouncedSearch, reloadKey]);
 
   const handleOpenAdd = () => {
     setAddFormData({
@@ -188,7 +238,7 @@ export default function KelolaSopPage() {
       });
       toast.success(`SOP "${data.sop.kode_sop}" berhasil ditambahkan!`);
       setShowAddModal(false);
-      fetchData();
+      reload();
     } catch (err) {
       console.error(err);
       setFeedback({ type: "error", message: "Terjadi kesalahan sistem saat menyimpan SOP" });
@@ -256,7 +306,7 @@ export default function KelolaSopPage() {
       });
       toast.success(`SOP "${data.sop.kode_sop}" berhasil diperbarui!`);
       setEditSop(null);
-      fetchData();
+      reload();
     } catch (err) {
       console.error(err);
       setFeedback({ type: "error", message: "Gagal memperbarui SOP" });
@@ -292,7 +342,7 @@ export default function KelolaSopPage() {
 
         setFeedback({ type: "success", message: data.message });
         toast.success(`SOP "${sop.kode_sop}" berhasil dipulihkan!`);
-        fetchData();
+        reload();
       } catch (err) {
         console.error(err);
         setFeedback({ type: "error", message: "Gagal memulihkan SOP" });
@@ -339,7 +389,7 @@ export default function KelolaSopPage() {
       setFeedback({ type: "success", message: data.message });
       toast.success("Dokumen SOP berhasil dihapus!");
       setConfirmAction(null);
-      await fetchData();
+      reload();
     } catch (err) {
       console.error(err);
       setFeedback({ type: "error", message: "Terjadi kesalahan saat menghapus dokumen SOP" });
@@ -350,31 +400,12 @@ export default function KelolaSopPage() {
 
   const sisaHariRetensi = (dihapusPada: string) => {
     const expiry = new Date(dihapusPada).getTime() + 30 * 24 * 60 * 60 * 1000;
-    const diff = Math.ceil((expiry - Date.now()) / (24 * 60 * 60 * 1000));
+    const diff = Math.ceil((expiry - nowMs) / (24 * 60 * 60 * 1000));
     return Math.max(0, diff);
   };
 
-  const filteredSops = sops.filter((s) => {
-    const matchSearch =
-      s.kode_sop.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.nama_sop.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (s.penanggung_jawab && s.penanggung_jawab.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (s.deskripsi && s.deskripsi.toLowerCase().includes(searchQuery.toLowerCase()));
-
-    const matchDivision =
-      selectedDivisionFilter === "semua" || String(s.id_divisi) === selectedDivisionFilter;
-
-    let matchStatus = true;
-    if (statusFilter === "aktif") {
-      matchStatus = s.status === "aktif" && s.dihapus_pada === null;
-    } else if (statusFilter === "nonaktif") {
-      matchStatus = s.status === "nonaktif" && s.dihapus_pada === null;
-    } else if (statusFilter === "terhapus") {
-      matchStatus = s.dihapus_pada !== null;
-    }
-
-    return matchSearch && matchDivision && matchStatus;
-  });
+  const startRow = total === 0 ? 0 : (page - 1) * limit + 1;
+  const endRow = Math.min(page * limit, total);
 
   return (
     <div className="space-y-6">
@@ -430,7 +461,10 @@ export default function KelolaSopPage() {
                 <span className="text-xs font-semibold text-slate-600">Divisi:</span>
                 <select
                   value={selectedDivisionFilter}
-                  onChange={(e) => setSelectedDivisionFilter(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedDivisionFilter(e.target.value);
+                    setPage(1);
+                  }}
                   className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-700 focus:border-slate-900 focus:outline-none"
                 >
                   <option value="semua">Semua Divisi ({divisions.length})</option>
@@ -445,7 +479,10 @@ export default function KelolaSopPage() {
               <span className="text-xs font-semibold text-slate-600">Status:</span>
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
                 className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-700 focus:border-slate-900 focus:outline-none capitalize"
               >
                 <option value="semua">Semua Status</option>
@@ -463,7 +500,10 @@ export default function KelolaSopPage() {
               type="text"
               placeholder="Cari kode SOP, judul, PIC..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs placeholder-slate-400 focus:border-slate-900 focus:outline-none"
             />
           </div>
@@ -492,14 +532,14 @@ export default function KelolaSopPage() {
                     Memuat data...
                   </td>
                 </tr>
-              ) : filteredSops.length === 0 ? (
+              ) : sops.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
                     Tidak ada data.
                   </td>
                 </tr>
               ) : (
-                filteredSops.map((sop) => {
+                sops.map((sop) => {
                   const isDeleted = sop.dihapus_pada !== null;
 
                   return (
@@ -549,6 +589,51 @@ export default function KelolaSopPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
+          <div>
+            Menampilkan <span className="font-semibold text-slate-800">{startRow}</span>–
+            <span className="font-semibold text-slate-800">{endRow}</span> dari{" "}
+            <span className="font-semibold text-slate-800">{total}</span> dokumen
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="sop-page-size" className="font-semibold text-slate-600">
+              Baris per halaman
+            </label>
+            <select
+              id="sop-page-size"
+              value={limit}
+              onChange={(e) => {
+                setLimit(Number(e.target.value));
+                setPage(1);
+              }}
+              className="rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-slate-900 focus:outline-none"
+            >
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+            </select>
+            <button
+              type="button"
+              disabled={page <= 1 || isLoading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Sebelumnya
+            </button>
+            <span className="font-semibold text-slate-800">
+              Halaman {page} dari {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages || isLoading}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Berikutnya
+            </button>
+          </div>
         </div>
       </div>
 
@@ -600,7 +685,7 @@ export default function KelolaSopPage() {
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Unggah PDF (Maks 20MB)</label>
-                <input type="file" accept=".pdf" onChange={(e) => setAddFile(e.target.files?.[0] || null)} className="w-full rounded-md border border-slate-300 p-2 text-xs file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800" />
+                <input type="file" accept="application/pdf,.pdf" onChange={(e) => setAddFile(e.target.files?.[0] || null)} className="w-full rounded-md border border-slate-300 p-2 text-xs file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800" />
               </div>
               <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">
                 <button type="button" onClick={() => setShowAddModal(false)} className="rounded-md border border-slate-300 bg-white px-3 py-2 font-medium text-slate-700 hover:bg-slate-50">Batal</button>

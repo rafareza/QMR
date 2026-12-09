@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { renderPdfPreviewPage } from "@/lib/pdfPreview";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; page: string }> }
 ) {
+  // Setiap halaman pratinjau wajib melewati pemeriksaan sesi.
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const { id, page } = await params;
   const sopId = Number.parseInt(id, 10);
   const pageNumber = Number.parseInt(page, 10);
@@ -38,7 +45,7 @@ export async function GET(
       headers: {
         "Content-Type": "image/png",
         "Content-Length": String(image.buffer.byteLength),
-        "Cache-Control": "private, max-age=300",
+        "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });

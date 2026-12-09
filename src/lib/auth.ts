@@ -3,8 +3,13 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { query } from './db';
 import type { Pengguna, PeranPengguna } from './db';
+import {
+  SESSION_COOKIE_NAME,
+  getIdleTimeoutMinutes,
+  getIdleTimeoutSeconds,
+} from './sessionConfig';
 
-const SESSION_COOKIE_NAME = 'qmr_session';
+/** Batas absolut sesi, terlepas dari aktivitas. */
 const SESSION_DURATION_HOURS = 24;
 
 export interface AuthUser {
@@ -71,7 +76,6 @@ export async function authenticateUser(
   if (!isMatch) {
     // Tambah jumlah percobaan gagal
     const newGagal = (user.percobaan_gagal || 0) + 1;
-    let terkunciSampai: string | null = null;
 
     if (newGagal >= 5) {
       // Kunci selama 15 menit jika 5x gagal berturut-turut (PRD FR-04)
@@ -122,7 +126,9 @@ export async function authenticateUser(
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     path: '/',
-    expires: expiredAt,
+    // Cookie mengikuti batas idle dan diperpanjang proxy saat ada aktivitas.
+    // Masa berlaku absolut tetap dijaga oleh kolom `kedaluwarsa` di database.
+    maxAge: getIdleTimeoutSeconds(),
   });
 
   // Catat ke log_aktivitas
@@ -174,13 +180,18 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   }
 
   const res = await query<
-    Pengguna & { nama_divisi: string | null; sesi_id: number }
+    Pengguna & {
+      nama_divisi: string | null;
+      sesi_id: number;
+      kedaluwarsa: Date;
+      aktivitas_terakhir: Date;
+    }
   >(
-    `SELECT p.*, d.nama_divisi, s.id as sesi_id
+    `SELECT p.*, d.nama_divisi, s.id as sesi_id, s.kedaluwarsa, s.aktivitas_terakhir
      FROM sesi s
      JOIN pengguna p ON s.id_pengguna = p.id
      LEFT JOIN divisi d ON p.id_divisi = d.id
-     WHERE s.token = $1 AND s.kedaluwarsa > CURRENT_TIMESTAMP AND p.status = 'aktif'
+     WHERE s.token = $1
      LIMIT 1`,
     [token]
   );
@@ -190,11 +201,28 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   }
 
   const row = res.rows[0];
+  const now = Date.now();
+  const absoluteExpired =
+    !row.kedaluwarsa || new Date(row.kedaluwarsa).getTime() <= now;
 
-  // Update aktivitas terakhir sesi
-  query(`UPDATE sesi SET aktivitas_terakhir = CURRENT_TIMESTAMP WHERE id = $1`, [
-    row.sesi_id,
-  ]).catch(() => {});
+  const lastActivity = new Date(row.aktivitas_terakhir).getTime();
+  const idleLimitMs = getIdleTimeoutMinutes() * 60 * 1000;
+  const idleExpired =
+    !Number.isFinite(lastActivity) || now - lastActivity > idleLimitMs;
+
+  if (row.status !== 'aktif' || absoluteExpired || idleExpired) {
+    // Sesi tidak valid: hapus record agar tidak menumpuk dan tidak bisa dipakai lagi.
+    await query('DELETE FROM sesi WHERE id = $1', [row.sesi_id]).catch(
+      () => {}
+    );
+    return null;
+  }
+
+  // Setiap permintaan yang tervalidasi memperbarui aktivitas terakhir sesi.
+  await query(
+    `UPDATE sesi SET aktivitas_terakhir = CURRENT_TIMESTAMP WHERE id = $1`,
+    [row.sesi_id]
+  ).catch(() => {});
 
   return {
     id: row.id,

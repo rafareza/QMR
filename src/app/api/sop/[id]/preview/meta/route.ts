@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { getPdfPreviewMeta } from "@/lib/pdfPreview";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  // Metadata pratinjau juga wajib melewati pemeriksaan sesi.
+  const currentUser = await getCurrentUser();
+  if (!currentUser) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const { id } = await params;
   const sopId = Number.parseInt(id, 10);
 
@@ -23,7 +30,7 @@ export async function GET(
 
     return NextResponse.json(
       { success: true, ...meta },
-      { headers: { "Cache-Control": "private, max-age=60" } }
+      { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error) {
     console.error("Error memuat metadata pratinjau SOP:", error);

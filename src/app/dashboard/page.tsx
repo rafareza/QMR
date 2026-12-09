@@ -26,66 +26,93 @@ interface CurrentUser {
   nama_divisi?: string | null;
 }
 
+type SortOrder = "terbaru" | "nama_az";
+
 export default function DashboardPage() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [sopList, setSopList] = useState<SOP[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterDivisi, setFilterDivisi] = useState("semua");
+  const [filterTahun, setFilterTahun] = useState("semua");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("terbaru");
   const [isLoading, setIsLoading] = useState(true);
   const [selectedSop, setSelectedSop] = useState<SOP | null>(null);
 
   useEffect(() => {
-    fetchSOPs();
-    fetchUser();
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const [sopRes, userRes] = await Promise.all([
+          fetch("/api/sop", { cache: "no-store" }),
+          fetch("/api/auth/me"),
+        ]);
+        const [sopData, userData] = await Promise.all([
+          sopRes.json(),
+          userRes.json(),
+        ]);
+
+        if (cancelled) return;
+
+        if (sopRes.ok && Array.isArray(sopData.sop)) {
+          setSopList(sopData.sop);
+        }
+        if (userRes.ok && userData?.user) {
+          setCurrentUser(userData.user);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Gagal memuat data dashboard:", err);
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const fetchUser = async () => {
-    try {
-      const res = await fetch("/api/auth/me");
-      const data = await res.json();
-      if (res.ok && data?.user) {
-        setCurrentUser(data.user);
+  const filteredSops = sopList
+    .filter((sop) => {
+      const q = searchQuery.toLowerCase().trim();
+      const matchSearch =
+        !q ||
+        (sop.kode || "").toLowerCase().includes(q) ||
+        (sop.judul || "").toLowerCase().includes(q) ||
+        (sop.deskripsi || "").toLowerCase().includes(q) ||
+        (sop.divisi || "").toLowerCase().includes(q);
+
+      const matchDivisi =
+        filterDivisi === "semua" || sop.divisi === filterDivisi;
+
+      const matchTahun =
+        filterTahun === "semua" || String(sop.tahun_terbit) === filterTahun;
+
+      return matchSearch && matchDivisi && matchTahun;
+    })
+    .sort((a, b) => {
+      if (sortOrder === "nama_az") {
+        return (a.judul || "").localeCompare(b.judul || "", "id", {
+          sensitivity: "base",
+        });
       }
-    } catch (err) {
-      console.error("Gagal memuat profil pengguna:", err);
-    }
-  };
 
-  const fetchSOPs = async () => {
-    setIsLoading(true);
-    try {
-      const res = await fetch("/api/sop", {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.sop)) {
-        setSopList(data.sop);
+      // "Terbaru": tahun terbit terbesar lebih dulu, lalu dokumen terbaru.
+      if (b.tahun_terbit !== a.tahun_terbit) {
+        return b.tahun_terbit - a.tahun_terbit;
       }
-    } catch (err) {
-      console.error("Gagal memuat SOP:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const filteredSops = sopList.filter((sop) => {
-    const q = searchQuery.toLowerCase().trim();
-    const matchSearch =
-      !q ||
-      (sop.kode || "").toLowerCase().includes(q) ||
-      (sop.judul || "").toLowerCase().includes(q) ||
-      (sop.deskripsi || "").toLowerCase().includes(q) ||
-      (sop.divisi || "").toLowerCase().includes(q);
-
-    const matchDivisi =
-      filterDivisi === "semua" || sop.divisi === filterDivisi;
-
-    return matchSearch && matchDivisi;
-  });
+      return b.id - a.id;
+    });
 
   const divisiList = Array.from(
     new Set(sopList.map((s) => s.divisi).filter(Boolean))
   );
+
+  const tahunList = Array.from(
+    new Set(sopList.map((s) => s.tahun_terbit).filter(Number.isFinite))
+  ).sort((a, b) => b - a);
 
   const formatFileSize = (bytes: number | null | undefined) => {
     if (!bytes || bytes <= 0) return "0 B";
@@ -158,9 +185,16 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <div className="md:col-span-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-3">
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="sop-search"
+              className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5"
+            >
+              Cari Dokumen
+            </label>
             <input
+              id="sop-search"
               type="text"
               placeholder="Cari berdasarkan kode dokumen, judul, atau deskripsi SOP..."
               value={searchQuery}
@@ -169,7 +203,14 @@ export default function DashboardPage() {
             />
           </div>
           <div>
+            <label
+              htmlFor="filter-divisi"
+              className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5"
+            >
+              Divisi
+            </label>
             <select
+              id="filter-divisi"
               value={filterDivisi}
               onChange={(e) => setFilterDivisi(e.target.value)}
               className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white"
@@ -182,7 +223,50 @@ export default function DashboardPage() {
               ))}
             </select>
           </div>
+          <div>
+            <label
+              htmlFor="filter-tahun"
+              className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5"
+            >
+              Tahun Terbit
+            </label>
+            <select
+              id="filter-tahun"
+              value={filterTahun}
+              onChange={(e) => setFilterTahun(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white"
+            >
+              <option value="semua">Semua Tahun</option>
+              {tahunList.map((tahun) => (
+                <option key={tahun} value={tahun}>
+                  {tahun}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-1">
+            <label
+              htmlFor="sort-sop"
+              className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5"
+            >
+              Urutkan
+            </label>
+            <select
+              id="sort-sop"
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as SortOrder)}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white"
+            >
+              <option value="terbaru">Terbaru</option>
+              <option value="nama_az">Nama A–Z</option>
+            </select>
+          </div>
         </div>
+
+        <p className="mb-6 text-xs text-slate-500">
+          Menampilkan <span className="font-semibold text-slate-700">{filteredSops.length}</span> dari{" "}
+          <span className="font-semibold text-slate-700">{sopList.length}</span> dokumen SOP
+        </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {isLoading ? (
@@ -192,7 +276,7 @@ export default function DashboardPage() {
             </div>
           ) : filteredSops.length === 0 ? (
             <div className="col-span-full rounded-xl border border-dashed border-slate-300 p-12 text-center text-slate-500">
-              Tidak ada dokumen SOP yang sesuai pencarian.
+              Tidak ada dokumen SOP yang sesuai pencarian atau filter.
             </div>
           ) : (
             filteredSops.map((sop) => (

@@ -267,6 +267,9 @@ CREATE INDEX idx_log_api_aplikasi   ON log_akses_api(id_aplikasi);
 CREATE INDEX idx_log_api_key        ON log_akses_api(id_api_key);
 CREATE INDEX idx_log_api_waktu      ON log_akses_api(waktu);
 CREATE INDEX idx_log_api_status     ON log_akses_api(kode_status);
+-- Mempercepat pemeriksaan rate limit per aplikasi per menit.
+CREATE INDEX idx_log_api_aplikasi_waktu
+  ON log_akses_api(id_aplikasi, waktu);
 
 -- ============================================================
 -- 9. TABEL SESI (Tambahan untuk session management)
@@ -330,62 +333,62 @@ VALUES
   (1, 'SOP-BU-001', 'Perizinan Mitra Usaha',
     'Prosedur pengajuan, verifikasi, dan persetujuan mitra usaha baru.',
     2024, '1.0', '2024-01-15', 'Kepala Bidang Usaha', 'aktif',
-    '/uploads/sop/sop-bu-001-v1.0.pdf', 245760),
+    'uploads/sop/sop-bu-001-v1.0.pdf', 245760),
 
   (1, 'SOP-BU-002', 'Pengembalian Dana Transaksi',
     'Prosedur pengembalian dana kepada pelanggan atas transaksi yang dibatalkan.',
     2024, '1.1', '2024-03-01', 'Kepala Bidang Usaha', 'aktif',
-    '/uploads/sop/sop-bu-002-v1.1.pdf', 189440),
+    'uploads/sop/sop-bu-002-v1.1.pdf', 189440),
 
   (1, 'SOP-BU-003', 'Operasional Komersial Harian',
     'Prosedur operasional harian untuk kegiatan komersial.',
     2025, '2.0', '2025-01-10', 'Kepala Bidang Usaha', 'aktif',
-    '/uploads/sop/sop-bu-003-v2.0.pdf', 312320),
+    'uploads/sop/sop-bu-003-v2.0.pdf', 312320),
 
   (2, 'SOP-KEU-001', 'Rekonsiliasi Kas Harian',
     'Prosedur pencocokan saldo kas antara catatan keuangan dan bukti fisik.',
     2024, '1.0', '2024-02-01', 'Kepala Keuangan', 'aktif',
-    '/uploads/sop/sop-keu-001-v1.0.pdf', 204800),
+    'uploads/sop/sop-keu-001-v1.0.pdf', 204800),
 
   (2, 'SOP-KEU-002', 'Pencairan Anggaran',
     'Prosedur pengajuan dan persetujuan pencairan anggaran per divisi.',
     2023, '2.1', '2023-07-01', 'Kepala Keuangan', 'aktif',
-    '/uploads/sop/sop-keu-002-v2.1.pdf', 276480),
+    'uploads/sop/sop-keu-002-v2.1.pdf', 276480),
 
   (3, 'SOP-HRD-001', 'Rekrutmen Pegawai Baru',
     'Prosedur seleksi, wawancara, dan penerimaan pegawai baru.',
     2024, '1.0', '2024-04-01', 'Kepala HRD', 'aktif',
-    '/uploads/sop/sop-hrd-001-v1.0.pdf', 358400),
+    'uploads/sop/sop-hrd-001-v1.0.pdf', 358400),
 
   (3, 'SOP-HRD-002', 'Evaluasi Kinerja (KPI)',
     'Prosedur penilaian kinerja pegawai setiap semester.',
     2024, '1.0', '2024-01-01', 'Kepala HRD', 'aktif',
-    '/uploads/sop/sop-hrd-002-v1.0.pdf', 163840),
+    'uploads/sop/sop-hrd-002-v1.0.pdf', 163840),
 
   (4, 'SOP-IT-001', 'Tata Kelola Server',
     'Prosedur pemeliharaan, pemantauan, dan pembaruan server.',
     2025, '1.0', '2025-03-01', 'Kepala IT', 'aktif',
-    '/uploads/sop/sop-it-001-v1.0.pdf', 286720),
+    'uploads/sop/sop-it-001-v1.0.pdf', 286720),
 
   (4, 'SOP-IT-002', 'Disaster Recovery',
     'Prosedur pemulihan sistem dan data setelah insiden.',
     2025, '1.0', '2025-06-01', 'Kepala IT', 'aktif',
-    '/uploads/sop/sop-it-002-v1.0.pdf', 409600),
+    'uploads/sop/sop-it-002-v1.0.pdf', 409600),
 
   (5, 'SOP-PROC-001', 'Lelang Vendor',
     'Prosedur pengadaan barang dan jasa melalui lelang terbuka.',
     2024, '1.2', '2024-05-15', 'Kepala Pengadaan', 'aktif',
-    '/uploads/sop/sop-proc-001-v1.2.pdf', 225280),
+    'uploads/sop/sop-proc-001-v1.2.pdf', 225280),
 
   (6, 'SOP-LEG-001', 'Peninjauan Kontrak',
     'Prosedur peninjauan dan persetujuan kontrak dengan pihak ketiga.',
     2024, '1.0', '2024-06-01', 'Kepala Legal', 'aktif',
-    '/uploads/sop/sop-leg-001-v1.0.pdf', 194560),
+    'uploads/sop/sop-leg-001-v1.0.pdf', 194560),
 
   (7, 'SOP-CRM-001', 'Penanganan Komplain Pelanggan',
     'Prosedur penerimaan, eskalasi, dan penyelesaian keluhan pelanggan.',
     2025, '1.0', '2025-02-01', 'Kepala Layanan Pelanggan', 'aktif',
-    '/uploads/sop/sop-crm-001-v1.0.pdf', 256000);
+    'uploads/sop/sop-crm-001-v1.0.pdf', 256000);
 
 -- Aplikasi Klien contoh (Dokumen 2.2.5)
 INSERT INTO aplikasi_klien (nama_aplikasi, kontak_nama, kontak_email, izin, semua_divisi, batas_baca_per_menit, batas_tulis_per_menit, ip_diizinkan, status, dibuat_oleh)
@@ -399,11 +402,12 @@ INSERT INTO aplikasi_divisi (id_aplikasi, id_divisi)
 VALUES
   (2, 2);
 
--- API Key contoh (Dokumen 2.2.6) - hash SHA-256 dummy
-INSERT INTO api_key (id_aplikasi, prefix, key_hash, kedaluwarsa_pada, dibuat_pada)
+-- API Key contoh (Dokumen 2.2.6) - hash dummy, sudah dicabut.
+-- Jangan memakai key contoh di produksi; buat key baru dengan `npm run api-key:create`.
+INSERT INTO api_key (id_aplikasi, prefix, key_hash, kedaluwarsa_pada, dicabut_pada, dibuat_pada)
 VALUES
-  (1, 'qmr_live_k3J9', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', CURRENT_DATE + INTERVAL '1 year', CURRENT_TIMESTAMP),
-  (2, 'qmr_live_m8X4', 'ca978112ca1bbdcafac231b39a23dc4da786036850f6fb7cb52126b19329eab1', CURRENT_DATE + INTERVAL '6 month', CURRENT_TIMESTAMP);
+  (1, 'qmr_live_k3J9', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', CURRENT_DATE + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (2, 'qmr_live_m8X4', 'ca978112ca1bbdcafac231b39a23dc4da786036850f6fb7cb52126b19329eab1', CURRENT_DATE + INTERVAL '6 month', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 -- Log Aktivitas contoh (Dokumen 2.2.4)
 INSERT INTO log_aktivitas (id_pengguna, id_aplikasi, id_sop, aksi, keterangan)

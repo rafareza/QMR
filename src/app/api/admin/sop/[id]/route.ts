@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
-import path from 'path';
-import fs from 'fs/promises';
 import { query } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import { deleteSopFile, saveSopFile } from '@/lib/sopStorage';
+import { validateSopPdf } from '@/lib/sopUpload';
 
 export async function PATCH(
   request: NextRequest,
@@ -88,7 +87,8 @@ export async function PATCH(
     const tanggal_berlaku = (formData.get('tanggal_berlaku') as string)?.trim() || null;
     const penanggung_jawab = (formData.get('penanggung_jawab') as string)?.trim() || null;
     const status = (formData.get('status') as string)?.trim() || 'aktif';
-    const file = formData.get('file') as File | null;
+    const rawFile = formData.get('file');
+    const file = rawFile && typeof rawFile !== 'string' ? rawFile : null;
 
     if (!kode_sop || !nama_sop || isNaN(tahun_terbit)) {
       return NextResponse.json(
@@ -125,33 +125,25 @@ export async function PATCH(
     let ukuran_file = existingSop.ukuran_file;
     let checksum_sha256 = existingSop.checksum_sha256;
 
-    if (file && file.size > 0) {
-      if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+    if (file) {
+      // Validasi server-side juga berlaku saat mengganti file SOP (FR-16).
+      const validation = await validateSopPdf(file);
+      if (!validation.ok) {
         return NextResponse.json(
-          { error: 'File SOP harus berformat PDF.' },
+          { error: validation.error },
           { status: 400 }
         );
       }
 
-      if (file.size > 20 * 1024 * 1024) {
-        return NextResponse.json(
-          { error: 'Ukuran file PDF melebihi batas 20 MB.' },
-          { status: 400 }
-        );
-      }
-
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-
-      ukuran_file = buffer.length;
-      checksum_sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
-
-      const sanitizedFileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-      const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'sop');
-      await fs.mkdir(uploadDir, { recursive: true });
-      await fs.writeFile(path.join(uploadDir, sanitizedFileName), buffer);
-
-      path_file = `/uploads/sop/${sanitizedFileName}`;
+      // Simpan file ke direktori privat (di luar public/) agar tidak bisa
+      // diakses langsung lewat URL. Semua akses wajib melewati API ber-auth.
+      const savedFile = await saveSopFile(
+        validation.value.safeFileName,
+        validation.value.buffer
+      );
+      path_file = savedFile.pathFile;
+      ukuran_file = savedFile.size;
+      checksum_sha256 = savedFile.checksum;
     }
 
     // Update dokumen SOP
@@ -189,6 +181,15 @@ export async function PATCH(
     );
 
     const updatedSop = updateRes.rows[0];
+
+    // Hapus file lama setelah penggantian file berhasil disimpan di database.
+    if (path_file !== existingSop.path_file) {
+      try {
+        await deleteSopFile(existingSop.path_file);
+      } catch (err) {
+        console.warn('Gagal menghapus file SOP lama:', err);
+      }
+    }
 
     // Catat log aktivitas perubahan
     await query(
@@ -267,12 +268,11 @@ export async function DELETE(
             return NextResponse.json({ error: 'Hanya Super Admin yang dapat menghapus permanen.' }, { status: 403 });
         }
 
-        // Hapus file fisik
+        // Hapus file fisik dari direktori privat
         try {
-            const filePath = path.join(process.cwd(), 'public', sopToDelete.path_file);
-            await fs.unlink(filePath);
+            await deleteSopFile(sopToDelete.path_file);
         } catch (err) {
-            console.warn('File fisik tidak ditemukan, lanjut menghapus record DB.');
+            console.warn('Gagal menghapus file fisik, lanjut menghapus record DB:', err);
         }
 
         // Catat log aktivitas SEBELUM record dihapus (menghindari pelanggaran foreign key)

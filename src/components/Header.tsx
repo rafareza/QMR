@@ -49,7 +49,7 @@ export function Header() {
             >
               <span>Portal Admin</span>
               <span className="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.2 rounded font-bold">
-                PRO
+                
               </span>
             </Link>
           )}

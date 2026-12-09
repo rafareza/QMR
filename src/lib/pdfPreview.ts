@@ -7,6 +7,7 @@ import {
   type PDFDocumentProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { query } from "@/lib/db";
+import { statSopFile } from "@/lib/sopStorage";
 
 export interface PdfPageSize {
   width: number;
@@ -56,15 +57,12 @@ async function findSopFile(sopId: number) {
 
     if (result.rows.length === 0 || !result.rows[0].path_file) return null;
 
-    const rawPath = result.rows[0].path_file.replace(/^\/+/, "");
-    const filePath = path.join(process.cwd(), "public", rawPath);
-    const stat = await fs.stat(filePath);
-
-    if (!stat.isFile()) return null;
+    const file = await statSopFile(result.rows[0].path_file);
+    if (!file) return null;
 
     return {
-      filePath,
-      signature: `${stat.mtimeMs}:${stat.size}`,
+      filePath: file.filePath,
+      signature: `${file.mtimeMs}:${file.size}`,
     };
   } catch (err) {
     console.warn(`File fisik untuk SOP id ${sopId} tidak ditemukan di disk:`, err);

@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { getCurrentUser } from '@/lib/auth';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // Detail SOP juga wajib melewati pemeriksaan sesi (FR-01).
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { id } = await params;
     const sopId = parseInt(id, 10);
 
@@ -52,7 +59,16 @@ export async function GET(
       return NextResponse.json({ error: 'SOP tidak ditemukan.' }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, sop: res.rows[0] });
+    return NextResponse.json(
+      { success: true, sop: res.rows[0] },
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      }
+    );
   } catch (error) {
     console.error('Error fetching SOP detail:', error);
     return NextResponse.json({ error: 'Gagal memuat detail SOP.' }, { status: 500 });

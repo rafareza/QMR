@@ -6,7 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "migrate:sop-files": "node scripts/migrate-sop-files.mjs",
+    "api-key:create": "node scripts/api-key.mjs create",
+    "api-key:list": "node scripts/api-key.mjs list",
+    "api-key:revoke": "node scripts/api-key.mjs revoke",
+    "db:backup": "node scripts/backup-db.mjs",
+    "db:restore": "node scripts/restore-db.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.1.1",
