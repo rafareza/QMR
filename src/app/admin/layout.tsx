@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
 import { LogoutButton } from '@/components/LogoutButton';
+import { Bp3ipLogo } from '@/components/Bp3ipLogo';
 
 export const instant = false;
 
@@ -27,10 +28,8 @@ export default async function AdminLayout({
       <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white shadow-xs">
         <div className="flex h-16 items-center justify-between px-6 max-w-7xl mx-auto w-full">
           <div className="flex items-center space-x-6">
-            <Link href="/admin" className="flex items-center space-x-2">
-              <span className="font-extrabold text-xl tracking-tight text-slate-900 bg-slate-100 border border-slate-300 px-2.5 py-1 rounded-lg">
-                QMR
-              </span>
+            <Link href="/admin" className="flex items-center space-x-2.5">
+              <Bp3ipLogo size={44} />
               <span className="font-semibold text-slate-700 text-sm hidden sm:inline">
                 Portal Administrasi
               </span>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useToast } from "@/components/Toast";
+import { Bp3ipLogo } from "@/components/Bp3ipLogo";
 
 interface CurrentUser {
   id: number;
@@ -66,11 +67,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-4 sm:p-8">
       <div className="w-full max-w-md bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
         <div className="flex flex-col items-center mb-6">
-          <img
-            src="/qmr-logo.svg"
-            alt="QMR Logo"
-            className="w-16 h-16 mb-3"
-          />
+          <Bp3ipLogo size={80} className="mb-3" />
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Portal QMR BP3IP</h1>
           <p className="text-sm text-slate-500 font-medium">Sistem Pengendalian Dokumen & SOP</p>
         </div>

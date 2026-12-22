@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LogoutButton } from "./LogoutButton";
+import { Bp3ipLogo } from "./Bp3ipLogo";
 
 interface CurrentUser {
   id: number;
@@ -29,10 +30,8 @@ export function Header() {
     <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60">
       <div className="container flex h-16 items-center px-4 mx-auto max-w-7xl">
         <div className="mr-8 flex">
-          <Link className="flex items-center space-x-2" href="/dashboard">
-            <span className="font-extrabold text-xl tracking-tight bg-slate-900 text-white px-2 py-0.5 rounded">
-              QMR
-            </span>
+          <Link className="flex items-center space-x-2.5" href="/dashboard">
+            <Bp3ipLogo size={44} />
           </Link>
         </div>
         <nav className="flex items-center space-x-6 text-sm font-medium flex-1">

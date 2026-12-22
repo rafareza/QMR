@@ -8,6 +8,8 @@
  *   npm run api-key:list
  *   npm run api-key:revoke -- --id 3
  *   npm run api-key:revoke -- --prefix qmr_live_abc
+ *   npm run api-key:delete -- --id 3
+ *   npm run api-key:delete -- --prefix qmr_live_abc
  *
  * Key utuh hanya ditampilkan sekali. Database hanya menyimpan hash SHA-256.
  */
@@ -343,14 +345,18 @@ async function listCommand(client) {
   );
 }
 
-async function revokeCommand(client, args) {
+async function findApiKey(client, args) {
   const id = args.id ? parseInteger(args.id, 'id') : null;
   const prefix = args.prefix ? String(args.prefix).trim() : null;
 
   if (!id && !prefix) {
     throw new Error(
-      'Sebutkan key yang dicabut. Contoh: npm run api-key:revoke -- --id 3'
+      'Sebutkan key dengan --id atau --prefix. Contoh: --id 3'
     );
+  }
+
+  if (id && prefix) {
+    throw new Error('Gunakan salah satu antara --id atau --prefix.');
   }
 
   const keyRes = await client.query(
@@ -367,7 +373,11 @@ async function revokeCommand(client, args) {
     throw new Error('API key tidak ditemukan.');
   }
 
-  const key = keyRes.rows[0];
+  return keyRes.rows[0];
+}
+
+async function revokeCommand(client, args) {
+  const key = await findApiKey(client, args);
   const superAdminId = await getSuperAdminId(client, args['dibuat-oleh']);
 
   await client.query('BEGIN');
@@ -401,6 +411,56 @@ async function revokeCommand(client, args) {
   );
 }
 
+async function deleteCommand(client, args) {
+  const key = await findApiKey(client, args);
+  const superAdminId = await getSuperAdminId(client, args['dibuat-oleh']);
+  let deletedApp = false;
+
+  await client.query('BEGIN');
+
+  try {
+    await client.query(`DELETE FROM api_key WHERE id = $1`, [key.id]);
+
+    const remainingRes = await client.query(
+      `SELECT COUNT(*)::int AS remaining
+       FROM api_key
+       WHERE id_aplikasi = $1`,
+      [key.id_aplikasi]
+    );
+    const remaining = remainingRes.rows[0]?.remaining ?? 0;
+    deletedApp = remaining === 0;
+
+    await client.query(
+      `INSERT INTO log_aktivitas (id_pengguna, id_aplikasi, aksi, keterangan)
+       VALUES ($1, $2, 'hapus', $3)`,
+      [
+        superAdminId,
+        key.id_aplikasi,
+        deletedApp
+          ? `Menghapus API key ${key.prefix} dan aplikasi klien ${key.nama_aplikasi} (tidak ada key tersisa)`
+          : `Menghapus API key ${key.prefix} milik aplikasi ${key.nama_aplikasi}`,
+      ]
+    );
+
+    if (deletedApp) {
+      await client.query(`DELETE FROM aplikasi_klien WHERE id = $1`, [
+        key.id_aplikasi,
+      ]);
+    }
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  }
+
+  console.log(
+    deletedApp
+      ? `API key ${key.prefix} (id ${key.id}) dan aplikasi "${key.nama_aplikasi}" telah dihapus.`
+      : `API key ${key.prefix} (id ${key.id}) milik "${key.nama_aplikasi}" telah dihapus.`
+  );
+}
+
 function printHelp() {
   console.log(`
 Kelola API key QMR
@@ -419,6 +479,10 @@ Kelola API key QMR
   npm run api-key:revoke -- --id 3
   npm run api-key:revoke -- --prefix qmr_live_abc
       Cabut key agar langsung ditolak.
+
+  npm run api-key:delete -- --id 3
+  npm run api-key:delete -- --prefix qmr_live_abc
+      Hapus key permanen (dan hapus aplikasi bila tidak ada key tersisa).
 `);
 }
 
@@ -447,6 +511,8 @@ async function main() {
       await listCommand(client);
     } else if (command === 'revoke') {
       await revokeCommand(client, args);
+    } else if (command === 'delete') {
+      await deleteCommand(client, args);
     } else {
       throw new Error(
         `Perintah "${command}" tidak dikenal. Jalankan tanpa argumen untuk bantuan.`

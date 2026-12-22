@@ -16,8 +16,24 @@ export default async function AdminDashboardPage() {
       query<{ count: string }>(
         `SELECT COUNT(*) FROM pengguna WHERE status = 'aktif'`
       ),
-      query<{ count: string }>(
-        `SELECT COUNT(*) FROM aplikasi_klien WHERE status = 'aktif'`
+      query<{ total_aplikasi: string; total_aplikasi_aktif_key: string }>(
+        `SELECT
+           COUNT(*) FILTER (
+             WHERE EXISTS (
+               SELECT 1 FROM api_key k WHERE k.id_aplikasi = a.id
+             )
+           ) AS total_aplikasi,
+           COUNT(*) FILTER (
+             WHERE EXISTS (
+               SELECT 1
+               FROM api_key k
+               WHERE k.id_aplikasi = a.id
+                 AND k.dicabut_pada IS NULL
+                 AND (k.kedaluwarsa_pada IS NULL OR k.kedaluwarsa_pada >= CURRENT_DATE)
+             )
+           ) AS total_aplikasi_aktif_key
+         FROM aplikasi_klien a
+         WHERE a.status = 'aktif'`
       ),
       query<{
         id: number;
@@ -42,7 +58,11 @@ export default async function AdminDashboardPage() {
   const totalSop = parseInt(sopCountRes.rows[0]?.count || '0', 10);
   const totalDivisi = parseInt(divisiCountRes.rows[0]?.count || '0', 10);
   const totalPengguna = parseInt(userCountRes.rows[0]?.count || '0', 10);
-  const totalAplikasi = parseInt(appCountRes.rows[0]?.count || '0', 10);
+  const totalAplikasi = parseInt(appCountRes.rows[0]?.total_aplikasi || '0', 10);
+  const totalAplikasiAktifKey = parseInt(
+    appCountRes.rows[0]?.total_aplikasi_aktif_key || '0',
+    10
+  );
 
   return (
     <div className="space-y-8">
@@ -152,7 +172,11 @@ export default async function AdminDashboardPage() {
             </div>
             <span className="text-xs text-amber-600 font-medium">Terkontrol Key</span>
           </div>
-          <p className="mt-2 text-xs text-slate-500">Portal Mobile & Integrasi ERP</p>
+          <p className="mt-2 text-xs text-slate-500">
+            {totalAplikasi > 0
+              ? `${totalAplikasiAktifKey} aplikasi dengan key aktif`
+              : 'Belum ada aplikasi klien terdaftar'}
+          </p>
         </div>
       </div>
 

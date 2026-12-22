@@ -92,15 +92,17 @@ Jangan menaruh key di JavaScript frontend yang bisa dibaca pengunjung.
 Key contoh di `database/schema.sql` sudah dicabut; buat key baru lewat perintah
 di atas.
 
-### 2. Lihat dan cabut key
+### 2. Lihat, cabut, dan hapus key
 
 ```bash
 npm run api-key:list
 npm run api-key:revoke -- --id 3
 npm run api-key:revoke -- --prefix qmr_live_abc
+npm run api-key:delete -- --id 3
+npm run api-key:delete -- --prefix qmr_live_abc
 ```
 
-Key yang dicabut langsung ditolak pada permintaan berikutnya.
+Key yang dicabut langsung ditolak pada permintaan berikutnya. Menghapus key terakhir milik sebuah aplikasi juga otomatis menghapus aplikasi klien tersebut.
 
 ### 3. Panggil API
 

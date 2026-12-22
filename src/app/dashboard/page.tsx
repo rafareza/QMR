@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import PdfPreview from "@/components/PdfPreview";
 import { LogoutButton } from "@/components/LogoutButton";
+import { Bp3ipLogo } from "@/components/Bp3ipLogo";
 
 interface SOP {
   id: number;
@@ -126,14 +127,12 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="sticky top-0 z-40 w-full border-b border-slate-200 bg-white shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex h-16 items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <span className="font-extrabold text-xl tracking-tight bg-slate-900 text-white px-2 py-0.5 rounded">
-              QMR
-            </span>
+          <Link href="/dashboard" className="flex items-center space-x-2.5">
+            <Bp3ipLogo size={44} />
             <span className="text-sm font-semibold text-slate-700 hidden sm:inline">
               Portal Dokumen SOP
             </span>
-          </div>
+          </Link>
 
           <div className="flex items-center space-x-4">
             {currentUser ? (
