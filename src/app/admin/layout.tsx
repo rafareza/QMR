@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
-import { LogoutButton } from '@/components/LogoutButton';
 import { Bp3ipLogo } from '@/components/Bp3ipLogo';
+import { LogoutButton } from '@/components/LogoutButton';
 
 export const instant = false;
 
@@ -68,6 +68,18 @@ export default async function AdminLayout({
                   >
                     Kelola Pengguna
                   </Link>
+                  <Link
+                    href="/admin/api-key"
+                    className="px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                  >
+                    Manajemen API Key
+                  </Link>
+                  <Link
+                    href="/admin/log-akses-api"
+                    className="px-3 py-2 rounded-md text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                  >
+                    Log Akses API
+                  </Link>
                 </>
               )}
             </nav>
@@ -85,9 +97,9 @@ export default async function AdminLayout({
                 </span>
               </div>
             </div>
-
-            <LogoutButton />
           </div>
+
+          <LogoutButton />
         </div>
       </header>
 
